@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Votre rappel de paiement · O'Nature</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cpath d='M17 3C17 3 6 15.5 6 22a11 11 0 0 0 22 0C28 15.5 17 3 17 3Z' fill='%232171ae'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Figtree:wght@400;600&display=swap" rel="stylesheet"><!-- unslop-ignore: client-locked paper + display face -->
+<!--
+  O'Nature — page « rappel de paiement ».
+  Le lien est construit par le CRM :  /rappel/?m=20000&j=17&f=m&s=202701&w=0703519769.0714016105&o=
+    m = montant en FCFA (chiffres)          j = jour de paiement, 1 à 31
+    f = m (mensuel) | t (tous les 3 mois) | a (annuel)
+    s = AAAAMM du premier paiement (facultatif ; sinon la prochaine date à venir)
+    w = numéro(s) Wave, chiffres, séparés par un point     o = numéro Orange Money (facultatif)
+  Jours 29, 30, 31 : ce jour-là, ou le dernier jour du mois quand le mois est plus court.
+  La page ne lit aucune donnée du CRM : tout vient du lien.
+-->
+<style>
+:root{
+  --bg:#eef5fb;--ink:#0b2540;--card:#fff;--accent:#2171ae;--muted:#4a6075;--line:#cfe0ef;
+  --display:'Fraunces',Georgia,serif; /* unslop-ignore: client-locked display face */
+  --body:'Figtree',system-ui,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{min-height:100vh;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.5;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;align-items:center;padding:28px 20px 40px}
+.brand{display:flex;align-items:center;gap:8px;margin-bottom:28px}
+.brand svg{width:26px;height:29px}
+.brand span{font-family:var(--display);font-weight:600;font-size:1.4rem;letter-spacing:-.02em}
+main{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px 22px 24px}
+h1{font-family:var(--display);font-weight:600;font-size:1.7rem;line-height:1.1;letter-spacing:-.02em;margin-bottom:18px}
+.amount{font-family:var(--display);font-weight:600;font-size:2.3rem;line-height:1;letter-spacing:-.02em;color:var(--accent)}
+.when{font-size:1.12rem;margin-top:8px}
+.next{font-size:.95rem;color:var(--muted);margin-top:4px}
+.btn{display:block;width:100%;margin-top:26px;padding:17px 18px;border:0;border-radius:12px;background:var(--accent);color:#fff;font:600 1.08rem/1.2 var(--body);text-align:center;text-decoration:none;cursor:pointer}
+.btn:active{opacity:.85}
+.note{font-size:.95rem;color:var(--muted);margin-top:14px;text-align:center}
+.alt{display:block;margin:18px auto 0;background:none;border:0;color:var(--accent);font:600 .95rem var(--body);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px}
+.err h1{font-size:1.4rem}
+.err p{color:var(--muted)}
+.err .btn{background:#1eb556}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+</style>
+</head>
+<body>
+<div class="brand" aria-label="O'Nature">
+  <svg viewBox="0 0 34 34" fill="none" aria-hidden="true"><path d="M17 3C17 3 6 15.5 6 22a11 11 0 0 0 22 0C28 15.5 17 3 17 3Z" fill="#2171ae"/></svg>
+  <span>O'Nature</span>
+</div>
+
+<main id="ok" hidden>
+  <h1>Votre rappel O'Nature</h1>
+  <p class="amount" id="amount"></p>
+  <p class="when" id="when"></p>
+  <p class="next" id="next"></p>
+  <a class="btn" id="add" href="#">Ajouter à mon agenda</a>
+  <p class="note">Votre téléphone vous préviendra le jour du paiement, à 9 h.</p>
+  <button class="alt" id="other" type="button"></button>
+</main>
+
+<main id="bad" class="err" hidden>
+  <h1>Ce lien est incomplet</h1>
+  <p>Écrivez-nous sur WhatsApp, nous vous renvoyons votre lien de rappel.</p>
+  <a class="btn" href="https://wa.me/2250508256791?text=Bonjour%2C%20mon%20lien%20de%20rappel%20de%20paiement%20ne%20fonctionne%20pas.">Écrire sur WhatsApp</a>
+</main>
+
+<script>
+(function () {
+  var WA = '2250508256791';
+  var MOIS = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  var JOURS = ['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+  var q = new URLSearchParams(location.search);
+
+  var m = parseInt(q.get('m'), 10);
+  var j = parseInt(q.get('j'), 10);
+  var f = (q.get('f') || 'm').toLowerCase();
+  var s = q.get('s') || '';
+  if (!(m > 0) || !(j >= 1 && j <= 31) || 'mta'.indexOf(f) < 0 || f.length !== 1 || (s && !/^\d{6}$/.test(s))) {
+    document.getElementById('bad').hidden = false;
+    return;
+  }
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function fcfa(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + '\u00a0FCFA'; }
+  function phone(p) { p = p.replace(/\D/g, ''); return p.replace(/(\d{2})(?=\d)/g, '$1 '); }
+  function daysIn(y, mo) { return new Date(y, mo + 1, 0).getDate(); }            // mo: 0-11
+  function dueIn(y, mo) { return new Date(y, mo, Math.min(j, daysIn(y, mo))); }  // jour j, ou dernier jour du mois
+
+  // Premier rappel : mois "s" si donné, sinon la prochaine échéance à partir d'aujourd'hui.
+  var step = f === 'm' ? 1 : f === 't' ? 3 : 12;
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var y, mo;
+  if (s) { y = +s.slice(0, 4); mo = +s.slice(4) - 1; } else { y = today.getFullYear(); mo = today.getMonth(); }
+  if (mo < 0 || mo > 11) { document.getElementById('bad').hidden = false; return; }
+  var first = dueIn(y, mo);
+  while (first < today) { mo += step; y += Math.floor(mo / 12); mo = ((mo % 12) + 12) % 12; first = dueIn(y, mo); }
+
+  // Règle de répétition (RFC 5545). 29–31 : "ce jour, ou le dernier jour si le mois est plus court".
+  var byDay;
+  if (j <= 28) byDay = 'BYMONTHDAY=' + j;
+  else { var list = []; for (var d = 28; d <= j; d++) list.push(d); byDay = 'BYMONTHDAY=' + list.join(',') + ';BYSETPOS=-1'; }
+  var rrule = f === 'a'
+    ? 'FREQ=YEARLY;BYMONTH=' + (first.getMonth() + 1) + ';' + byDay
+    : 'FREQ=MONTHLY' + (step > 1 ? ';INTERVAL=' + step : '') + ';' + byDay;
+
+  // Textes
+  var quand = f === 'm' ? 'le ' + (j === 1 ? '1er' : j) + ' de chaque mois'
+            : f === 't' ? 'le ' + (j === 1 ? '1er' : j) + ', tous les 3 mois'
+            : 'le ' + (j === 1 ? '1er' : j) + ' ' + MOIS[first.getMonth()] + ', chaque année';
+  document.getElementById('amount').textContent = fcfa(m);
+  document.getElementById('when').textContent = quand.charAt(0).toUpperCase() + quand.slice(1);
+  document.getElementById('next').textContent = 'Prochain paiement : ' + JOURS[first.getDay()] + ' ' + first.getDate() + ' ' + MOIS[first.getMonth()] + ' ' + first.getFullYear();
+
+  var wave = (q.get('w') || '').split('.').filter(function (x) { return x.replace(/\D/g, '').length >= 8; }).map(phone);
+  var om = (q.get('o') || '').replace(/\D/g, '');
+  var pay = [];
+  if (wave.length) pay.push('Wave : ' + wave.join(' ou '));
+  if (om.length >= 8) pay.push('Orange Money : ' + phone(om));
+  var title = '💧 O\u2019Nature : paiement ' + fcfa(m).replace(/\u00a0/g, ' ');
+  var details = (pay.length ? 'Payer par ' + pay.join(' · ') + '\n' : '') + 'Une question ? WhatsApp O\u2019Nature : https://wa.me/' + WA;
+
+  // Abidjan = UTC+0 toute l'année, sans heure d'été : 9 h locale = 09:00Z.
+  var ymd = first.getFullYear() + pad(first.getMonth() + 1) + pad(first.getDate());
+  var start = ymd + 'T090000Z', end = ymd + 'T091500Z';
+
+  var google = 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+    + '&text=' + encodeURIComponent(title)
+    + '&dates=' + start + '/' + end
+    + '&details=' + encodeURIComponent(details)
+    + '&recur=' + encodeURIComponent('RRULE:' + rrule);
+
+  function esc(t) { return t.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); }
+  function fold(line) {                                // lignes de 75 octets max (RFC 5545)
+    var enc = new TextEncoder(), out = '', cur = '', n = 0;
+    for (var ch of line) {
+      var b = enc.encode(ch).length;
+      if (n + b > 74) { out += cur + '\r\n '; cur = ''; n = 1; }
+      cur += ch; n += b;
+    }
+    return out + cur;
+  }
+  var stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  var ics = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//O\'Nature//Rappel paiement//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    'UID:rappel-' + ymd + '-' + m + '-' + j + f + '@onature-abidjan.com',
+    'DTSTAMP:' + stamp, 'DTSTART:' + start, 'DTEND:' + end,
+    'RRULE:' + rrule,
+    'SUMMARY:' + esc(title),
+    'DESCRIPTION:' + esc(details),
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(title), 'TRIGGER:-P1D', 'END:VALARM',
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(title), 'TRIGGER:PT0M', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR'
+  ].map(fold).join('\r\n') + '\r\n';
+
+  function openIcs() {
+    if (apple) {                                       // Safari iPhone : ouvre l'aperçu « Ajouter au calendrier »
+      location.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics);
+      return;
+    }
+    var a = document.createElement('a');               // Android : fichier .ics (Samsung Agenda, Outlook…)
+    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    a.download = 'rappel-onature.ics';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  var ua = navigator.userAgent;
+  var apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var add = document.getElementById('add'), other = document.getElementById('other');
+  if (apple) {
+    add.addEventListener('click', function (e) { e.preventDefault(); openIcs(); });
+    other.textContent = 'Vous utilisez Google Agenda ?';
+    other.addEventListener('click', function () { location.href = google; });
+  } else {
+    add.href = google;
+    other.textContent = 'Autre agenda (Samsung, Outlook…)';
+    other.addEventListener('click', openIcs);
+  }
+  window.__rappel = { rrule: rrule, google: google, ics: ics, first: first.toDateString() };  // tests
+  document.getElementById('ok').hidden = false;
+})();
+</script>
+</body>
+</html>
