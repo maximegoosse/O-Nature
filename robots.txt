@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://onature-abidjan.com/sitemap.xml
